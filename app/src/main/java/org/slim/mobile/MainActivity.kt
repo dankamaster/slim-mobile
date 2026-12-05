@@ -61,7 +61,7 @@ class MainActivity: Activity() {
     override fun onResume() { super.onResume(); if(::status.isInitialized) refresh() }
     private fun refresh() {
         val nm=getSystemService(android.app.NotificationManager::class.java)
-        val granted=nm.isNotificationListenerAccessGranted(ComponentName(this,WorkListener::class.java))
+        val granted=nm?.isNotificationListenerAccessGranted(ComponentName(this,WorkListener::class.java)) == true
         val calls=checkSelfPermission(Manifest.permission.READ_CALL_LOG)==PackageManager.PERMISSION_GRANTED
         status.text="SDK: ${Build.VERSION.SDK_INT} / ${Build.MANUFACTURER}\nУведомления: $granted | Звонки: $calls\nСбор: ${prefs.getBoolean("enabled",false)} | Контакты: ${store.contactsCount()} | События: ${store.count()}\nTelegram: ${prefs.getString("last_telegram","—")} | MAX: ${prefs.getString("last_max","—")}"
     }
