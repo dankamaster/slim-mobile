@@ -1,0 +1,9 @@
+.gradle/
+**/build/
+local.properties
+*.apk
+*.sqlite*
+*.db
+*.json.private
+__pycache__/
+.idea/
