@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-06",
+  "tested_commit": "54863d9ecdc67f52c3fba2f24f3f9addaac83fa9",
+  "baseline_commit": "eb0a5e84859ff57146de60461391f2a904cd24bb",
+  "workflow_run": 47622143340,
+  "workflow_conclusion": "success",
+  "backend": {
+    "baseline": {
+      "pass": 720,
+      "fail": 180,
+      "total": 900
+    },
+    "current": {
+      "pass": 900,
+      "fail": 0,
+      "total": 900
+    },
+    "legacy": {
+      "pass": 11,
+      "total": 11
+    },
+    "scope": "30 families with 30 deterministic variants; actual SQLite and Python; not device testing"
+  },
+  "audit_archive": {
+    "artifact_id": 15976225716,
+    "sha256": "b36bd40e14272ab74c87a49c42e5975b0a43d7b7ffe13cb73554ec88dad9ee10",
+    "crc": "pass",
+    "unique_cases_each": 900
+  },
+  "apk": {
+    "artifact_id": 15975778783,
+    "archive_sha256": "15769c954a65c669dc0cb6304563ec5d5bb1e1343dfc1c4180d2a763311f2c59",
+    "apk_sha256": "a2d7f9ce460abda0378cbed4feda28a40decf5df5097b995dacc15ee3df13954",
+    "bytes": 831053,
+    "zip_crc": "pass",
+    "v2_signer_certificate_sha256": "26153e847a2d5e1ff7b84ebe0d211eb253edc41a7b6f354180126074a10f8728",
+    "prior_certificate_sha256": "b288bb606989b5c353724ce1039bc87c2df667b6703cc993401d07e16498690e",
+    "same_certificate": false,
+    "signature_verification": "certificate extraction and comparison only, not independent signature verification",
+    "upgrade": "cannot update over v0.1 with different signer; export before uninstall; contact registrations are not in export"
+  },
+  "device": {
+    "v01_launch": "user screenshot, SDK31",
+    "v02": "not tested",
+    "permissions": "unverified"
+  },
+  "network_sync": "not implemented",
+  "status": "PARTIAL"
+}
