@@ -3,15 +3,19 @@ on:
   push:
     branches: [main, diagnostic-v1]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - run: python3 -m unittest discover -s server -v
       - name: 30x30 offline audit baseline and current
         run: python3 server/audit_30x30.py --baseline
@@ -22,10 +26,81 @@ jobs:
           path: audit-output/*.json
           if-no-files-found: warn
           retention-days: 30
-  build:
-    runs-on: ubuntu-24.04
+
+  # Public repository: untrusted pull requests must never reach the local pool.
+  # Hosted Windows validates portability without attaching the local machine.
+  backend-windows-hosted:
+    runs-on: windows-2022
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.10'
+      - name: Windows backend checks
+        shell: powershell
+        run: |
+          python --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s server -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python server/audit_30x30.py --baseline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: slim-mobile-audit-30x30-windows-hosted
+          path: audit-output/*.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  # Enable only after making the repository private, reviewing runner access
+  # and explicitly setting SLIMNET_POOL_ENABLED=true. No fork/PR execution.
+  backend-slimnet:
+    if: github.event_name == 'push' && github.event.repository.private == true && vars.SLIMNET_POOL_ENABLED == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/diagnostic-v1')
+    runs-on: [self-hosted, Windows, X64, slimnet-pool]
+    timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Shared Python 3.12.10 and isolated workspace
+        shell: powershell
+        run: |
+          $python = 'C:\Program Files\SlimNet-Tools\python.3.12.10\tools\python.exe'
+          if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
+            throw "Shared SlimNet Python is missing: $python"
+          }
+          & $python -c "import sys; assert sys.version_info[:3] == (3,12,10), sys.version; print(sys.version)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "Runner: $env:RUNNER_NAME; OS: $env:RUNNER_OS; Workspace: $env:GITHUB_WORKSPACE"
+          & $python -m unittest discover -s server -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python server/audit_30x30.py --baseline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: slim-mobile-audit-30x30-slimnet
+          path: audit-output/*.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -34,14 +109,32 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Android SDK
+        shell: bash
         run: |
           SDKMANAGER="$(command -v sdkmanager || true)"
           if [ -z "$SDKMANAGER" ]; then
             SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           fi
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::Android sdkmanager is unavailable"
+            exit 1
+          fi
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
       - name: Android build and unit tests
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            log="$RUNNER_TEMP/slim-mobile-gradle-$attempt.log"
+            if gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ] || ! grep -Eq 'status code 429|HTTP (Error )?429' "$log"; then
+              exit 1
+            fi
+            echo "::warning::Dependency server rate limited the build; retrying"
+            sleep "$((attempt * 30))"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: slim-mobile-diagnostic-debug
