@@ -10,7 +10,18 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - run: python3 -m unittest discover -s server -v
+      - name: 30x30 offline audit baseline and current
+        run: python3 server/audit_30x30.py --baseline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: slim-mobile-audit-30x30
+          path: audit-output/*.json
+          if-no-files-found: warn
+          retention-days: 30
   build:
     runs-on: ubuntu-24.04
     steps:
