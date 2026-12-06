@@ -28,7 +28,7 @@ class Store(context: Context): SQLiteOpenHelper(context.applicationContext, "eve
     }
     private fun digest(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
     fun add(caseId: String, channel: String, stage: String, at: Long, evidence: String, dedup: String = UUID.randomUUID().toString(), duration: Long? = null) {
-        if (!Rules.caseId(caseId) || channel !in Rules.channels || stage !in Rules.stages || at <= 0) return
+        if (!Rules.caseId(caseId) || !Rules.validEvent(channel,stage,at,evidence,duration) || !hasCase(caseId,channel)) return
         val cv = ContentValues().apply {
             put("id", digest("$caseId|$channel|$stage|$dedup"))
             put("case_id",caseId); put("channel",channel); put("stage",stage); put("at_ms",at); put("evidence",evidence)
@@ -39,6 +39,15 @@ class Store(context: Context): SQLiteOpenHelper(context.applicationContext, "eve
     fun count() = readableDatabase.rawQuery("SELECT count(*) FROM events", null).use { it.moveToFirst(); it.getInt(0) }
     fun contactsCount() = readableDatabase.rawQuery("SELECT count(*) FROM contacts", null).use { it.moveToFirst(); it.getInt(0) }
     fun hasCase(caseId: String) = readableDatabase.rawQuery("SELECT 1 FROM contacts WHERE case_id=? LIMIT 1", arrayOf(caseId)).use { it.moveToFirst() }
+    fun hasCase(caseId: String, channel: String) = readableDatabase.rawQuery("SELECT 1 FROM contacts WHERE case_id=? AND channel=? LIMIT 1", arrayOf(caseId,channel)).use { it.moveToFirst() }
+    fun registered(): List<Triple<String,String,String>> {
+        val result=mutableListOf<Triple<String,String,String>>()
+        readableDatabase.rawQuery("SELECT channel,selector,case_id FROM contacts ORDER BY case_id,channel,selector",null).use { c ->
+            while(c.moveToNext()) result.add(Triple(c.getString(0),c.getString(1),c.getString(2)))
+        }
+        return result
+    }
+    fun remove(channel:String, selector:String): Boolean = writableDatabase.delete("contacts","channel=? AND selector=?",arrayOf(channel,Rules.normalize(channel,selector))) > 0
     fun clear() { writableDatabase.beginTransaction(); try { writableDatabase.delete("events",null,null); writableDatabase.delete("contacts",null,null); writableDatabase.setTransactionSuccessful() } finally { writableDatabase.endTransaction() } }
     fun export(): String {
         val rows=JSONArray()

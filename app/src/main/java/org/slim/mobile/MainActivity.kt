@@ -36,24 +36,32 @@ class MainActivity: Activity() {
         fun button(s:String,run:()->Unit) { root.addView(Button(this).apply { text=s; setOnClickListener { run() } }) }
         fun spinner(items:List<String>)=Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,items); root.addView(this) }
         fun input(h:String)=EditText(this).apply { hint=h; isSingleLine=true; root.addView(this,ViewGroup.LayoutParams(-1,-2)) }
-        text("SLIM-MOBILE | Диагностика 0.1")
+        text("SLIM-MOBILE | Диагностика 0.2")
         text("Только свои рабочие контакты. Содержимое сообщений и разговоров не собирается. Автоматической передачи нет.")
         status=text("")
         button("Обновить диагностику") { refresh() }
         button("Доступ к уведомлениям") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        button("Начать сбор") { prefs.edit().putBoolean("enabled",true).apply(); refresh() }
+        button("Начать сбор") { if(store.contactsCount()==0) note("Сначала добавь рабочий контакт") else { prefs.edit().putBoolean("enabled",true).apply(); refresh() } }
         button("Остановить сбор") { prefs.edit().putBoolean("enabled",false).apply(); refresh() }
         text("Рабочий контакт / вакансия")
         caseInput=input("Case ID, например JOB-001")
         channel=spinner(channels)
         selector=input("Точное имя чата или номер +7...")
         button("Добавить рабочий контакт") { note(if(store.register(selected(),selector.text.toString(),caseId())) "Добавлено" else "Ошибка или контакт уже существует"); refresh() }
+        button("Рабочие контакты / удалить") {
+            val rows=store.registered()
+            if(rows.isEmpty()) note("Контактов пока нет") else AlertDialog.Builder(this).setTitle("Выбери контакт для удаления")
+                .setItems(rows.map { "${it.third} | ${it.first} | ${it.second}" }.toTypedArray()) { _,i ->
+                    val r=rows[i]
+                    AlertDialog.Builder(this).setMessage("Прекратить сбор по этому контакту? Ранее сохранённые события останутся.").setNegativeButton("Отмена",null).setPositiveButton("Удалить") { _,_ -> store.remove(r.first,r.second); refresh() }.show()
+                }.show()
+        }
         button("Разрешение журнала звонков") { requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG),41) }
         button("Импорт звонков за 24 часа") { importCalls() }
         text("Ручное подтверждение этапа")
         stage=spinner(stages)
         button("Сохранить этап") {
-            if(!store.hasCase(caseId())) note("Сначала добавь рабочий контакт") else { store.add(caseId(),selected(),stage.selectedItem.toString(),System.currentTimeMillis(),"manual"); refresh() }
+            if(!store.hasCase(caseId(),selected())) note("Сначала добавь рабочий контакт для этого канала") else { store.add(caseId(),selected(),stage.selectedItem.toString(),System.currentTimeMillis(),"manual"); refresh() }
         }
         button("Экспорт JSON") { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { type="application/json"; addCategory(Intent.CATEGORY_OPENABLE); putExtra(Intent.EXTRA_TITLE,"slim-mobile-events.json") },42) }
         button("Удалить все локальные данные") { AlertDialog.Builder(this).setMessage("Удалить контакты и события? Экспортированные копии не удаляются.").setNegativeButton("Отмена",null).setPositiveButton("Удалить") { _,_ -> prefs.edit().clear().commit(); store.clear(); refresh() }.show() }

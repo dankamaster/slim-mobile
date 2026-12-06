@@ -14,3 +14,6 @@ JDK 17, Android SDK 35, Gradle 8.9: `gradle :app:assembleDebug :app:testDebugUni
 
 ## Acceptance
 Source MVP only until CI and physical Huawei tests pass. No automatic network sync, PostgreSQL write or modification of HH-DATA yet. SQLite staging and explicit export reduce the initial privacy and connectivity risk. See docs/acceptance.md.
+
+## 0.2 diagnostics
+Contact list and opt-out per contact; manual stages must match a registered channel. Russian domestic phone numbers normalize to +7. Import strict JSON. To report a half-open date interval: `python server/ingest.py window START_EPOCH_MS END_EPOCH_MS --db slim-mobile.sqlite3`. This reports events, cases and deduplicated linked vacancies, not independently verified interview sessions. No automatic transfer. Debug signing may differ between CI runs; do not uninstall a populated app without a private export.

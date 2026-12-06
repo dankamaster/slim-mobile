@@ -13,6 +13,18 @@ CASE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 HEX = re.compile(r"[0-9a-f]{64}")
 MAX_BYTES = 16 * 1024 * 1024
 
+def strict_loads(raw):
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError("duplicate JSON key")
+            result[key] = value
+        return result
+    def constant(value):
+        raise ValueError("nonfinite JSON value")
+    return json.loads(raw, object_pairs_hook=pairs, parse_constant=constant)
+
 def validate(row):
     if not isinstance(row, dict) or not REQUIRED <= row.keys() or row.keys() - REQUIRED - {"duration_s"}:
         raise ValueError("unexpected event shape")
@@ -67,7 +79,7 @@ def import_payload(db, payload):
     return {"added": added, "duplicate": duplicate}
 
 def link(db, case_id, vacancy_id):
-    if not CASE.fullmatch(case_id) or not re.fullmatch(r"[0-9]{1,20}", vacancy_id):
+    if not isinstance(case_id, str) or not isinstance(vacancy_id, str) or not CASE.fullmatch(case_id) or not re.fullmatch(r"[0-9]{1,20}", vacancy_id):
         raise ValueError("invalid link")
     with db:
         old=db.execute("SELECT vacancy_id FROM case_links WHERE case_id=?", (case_id,)).fetchone()
@@ -82,9 +94,23 @@ def report(db):
             "distinct_cases_by_stage": dict(db.execute("SELECT stage,count(DISTINCT case_id) FROM events GROUP BY stage")),
             "note": "Stages overlap. Notification/call is not an interview. Manual stage counts are cases, not session counts."}
 
+def report_window(db, start_ms, end_ms):
+    if type(start_ms) is not int or type(end_ms) is not int or not 0 <= start_ms < end_ms <= 4102444800000:
+        raise ValueError("invalid half-open time window")
+    rows = db.execute("""
+        SELECT e.stage, count(*), count(DISTINCT e.case_id), count(DISTINCT l.vacancy_id)
+        FROM events e LEFT JOIN case_links l ON e.case_id=l.case_id
+        WHERE e.at_ms>=? AND e.at_ms<?
+        GROUP BY e.stage
+    """, (start_ms,end_ms))
+    return {"start_ms":start_ms,"end_ms":end_ms,"stages":{
+        stage:{"events":n,"cases":cases,"linked_vacancies":vacancies}
+        for stage,n,cases,vacancies in rows},
+        "note":"Half-open UTC epoch window; manual events are not independently verified sessions; distinct cases and linked vacancies are separate."}
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command",choices=["import","report","link"])
+    parser.add_argument("command",choices=["import","report","link","window"])
     parser.add_argument("args",nargs="*")
     parser.add_argument("--db",required=True)
     a=parser.parse_args()
@@ -94,15 +120,17 @@ def main():
             with Path(a.args[0]).open("rb") as f:
                 raw=f.read(MAX_BYTES+1)
             if len(raw)>MAX_BYTES: raise ValueError("file too large")
-            result=import_payload(db,json.loads(raw))
+            result=import_payload(db,strict_loads(raw))
         elif a.command=="link" and len(a.args)==2:
             link(db,*a.args); result={"linked":True}
+        elif a.command=="window" and len(a.args)==2:
+            result=report_window(db,int(a.args[0]),int(a.args[1]))
         elif a.command=="report" and not a.args:
             result=report(db)
         else:
             parser.error("invalid command arguments")
         print(json.dumps(result,ensure_ascii=False,indent=2))
-    except (ValueError, OSError, sqlite3.Error) as e:
+    except (ValueError, OSError, sqlite3.Error, RecursionError) as e:
         parser.exit(1, f"Import or operation rejected: {type(e).__name__}\n")
     finally:
         db.close()
